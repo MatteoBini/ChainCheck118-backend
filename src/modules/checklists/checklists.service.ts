@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AppError } from "../../common/errors/AppError.js";
+import { APP_TIME_ZONE, startOfDayInZone } from "../../common/utils/timezone.js";
 import { prisma } from "../../db/prisma.js";
 
 export const ITEM_OUTCOMES = ["PRESENTE", "MANCANTE", "SCADUTO", "NON_FUNZIONANTE"] as const;
@@ -70,10 +71,9 @@ export async function assertAllPresent(results: ItemResult[]): Promise<void> {
   });
 }
 
+// Mezzanotte di oggi ora italiana, indipendentemente dal TZ del processo.
 export function startOfToday(): Date {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return today;
+  return startOfDayInZone(new Date(), APP_TIME_ZONE);
 }
 
 export function findTodaySubmission(vehicleId: number) {

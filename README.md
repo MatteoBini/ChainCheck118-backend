@@ -1,31 +1,33 @@
-# ChainCheck118-backend
-Certificazione tramite blockchain delle checklist di mezzi di soccorso
-Progetto del corso di Tecnologie Internet (unipr - ing IET)
+# ChainCheck118 – backend
 
-# Docker
-```
-docker/
-  api/     Dockerfile (target dev | build | runtime), entrypoint.dev.sh
-  chain/   Dockerfile (target dev | runtime), entrypoint.sh
-docker-compose.dev.yml   sviluppo: sorgenti montati, hot reload, debugger
-docker-compose.yml       immagini di produzione
-```
+Certificazione su blockchain delle checklist dei mezzi di soccorso 118.
+Progetto d'esame del corso di **Tecnologie Internet** (Università di Parma, prof. Michele Tomaiuolo).
 
-## Sviluppo
+**Stack:** Node 22 + TypeScript, Express, Prisma/PostgreSQL, Socket.IO, ethers + contratto
+Solidity `ChainCheckRegistry` su nodo Hardhat. Frontend in `ChainCheck118-frontend`.
+
+Ogni checklist (`TURN_CHECK`) o ispezione (`INSPECTION`) confermata viene serializzata in JSON
+canonico, se ne calcola lo SHA-256 e l'hash viene scritto on-chain con `writeRecord`.
+
+## Avvio (sviluppo)
 ```sh
-docker compose -f docker-compose.dev.yml up --build -d
-curl localhost:3000/health
+docker compose -f docker-compose.dev.yml up --build -d    # API → http://localhost:3000
 ```
-All'avvio, in automatico: la chain deploya ChainCheckRegistry, l'API applica le migrazioni,
-esegue il seed (idempotente) e parte con `tsx watch` (riavvio a ogni modifica in `src/`).
+Lo stack parte da solo: la chain deploya il contratto, l'API applica le migrazioni, esegue il
+seed e si riavvia a ogni modifica in `src/`. Debugger sulla porta 9229 (VS Code: "Attach to API (Docker)").
 
-- Log: `docker compose -f docker-compose.dev.yml logs -f api`
-- Debugger: VS Code → "Attach to API (Docker)" (porta 9229)
-- Prisma Studio: `docker compose -f docker-compose.dev.yml --profile tools up -d studio` → http://localhost:5555
-- Nuova migrazione: `docker compose -f docker-compose.dev.yml exec api npx prisma migrate dev --name <nome>`
-- Nuove dipendenze: dopo `npm install <pkg>` basta `docker compose -f docker-compose.dev.yml restart api`
-- Contratti modificati: `docker compose -f docker-compose.dev.yml restart chain` (la chain riparte da zero e rideploya)
-- Reset del DB: `docker compose -f docker-compose.dev.yml down -v`
+| Utente (seed) | Ruolo | Password |
+| --- | --- | --- |
+| `soccorritore` | SOCCORRITORE | `password123` |
+| `ispettore` | ISPETTORE | `password123` |
+| `operatore` | OPERATORE | `password123` |
+
+Comandi utili (prefisso `docker compose -f docker-compose.dev.yml`):
+- `exec api npm test` / `exec api npm run test:integration`: test unitari e di integrazione realtime
+- `exec api npx prisma migrate dev --name <nome>`: nuova migrazione
+- `--profile tools up -d studio`: Prisma Studio su http://localhost:5555
+- `restart chain`: rideploy dopo modifiche ai contratti (la chain è in memoria e riparte da zero)
+- `down -v`: reset del database
 
 ## Produzione
 ```sh
@@ -33,14 +35,16 @@ docker compose up --build -d                    # richiede JWT_SECRET nel .env
 docker compose run --rm migrate npm run seed    # facoltativo
 ```
 
-# Realtime
-Mappa in tempo reale con posizioni simulate (Socket.IO su `/socket.io`): contratto, regole e limiti
-in [docs/architecture.md](docs/architecture.md). Test: `npm test` e `npm run test:integration`.
+## API
+Tutte le rotte tranne `/health` e `POST /auth/login` richiedono `Authorization: Bearer <jwt>`.
 
-# API login
-curl -s -X POST localhost:3000/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"password"}'
+| Rotta | Descrizione |
+| --- | --- |
+| `POST /auth/login`, `GET /auth/me` | login (JWT) e utente corrente |
+| `GET/POST /checklists` | storico e certificazione delle checklist di turno |
+| `GET /inspections/pending`, `POST /inspections` | ispezioni da fare e loro certificazione |
+| `GET/POST/PATCH /vehicles`, `/users` | anagrafiche mezzi e personale |
+| `GET /recents`, `GET /reports` | attività recenti e segnalazioni |
 
-#### response
-{"token":"token","user":{"id":1,"username":"admin","fullName":"Utente Test","role":"ISPETTORE"}}
+Mappa in tempo reale (Socket.IO su `/socket.io`): contratto degli eventi e regole in
+[docs/architecture.md](docs/architecture.md).
